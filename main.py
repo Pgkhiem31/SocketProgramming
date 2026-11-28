@@ -10,7 +10,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from backend.app_config import Config
-from frontend.appearance import theme
+from frontend.appearance import apply_dark_theme
 from frontend.main_window import MainWindow
 from frontend.settings_dialog import SettingsDialog
 from frontend.signals import NetworkSignals
@@ -99,6 +99,7 @@ def main():
     app = QApplication([])
     app.setApplicationName("LANLink Desktop")
     app.setStyle("Fusion")
+    apply_dark_theme()
     directory = (options.data_dir or ROOT / ".lanlink" / str(options.tcp_port or "default")).expanduser().absolute()
     settings = QSettings(str(directory / "desktop.ini"), QSettings.Format.IniFormat)
     signals = NetworkSignals()
@@ -113,7 +114,6 @@ def main():
         parameters = read_parameters(settings, options)
         service = make_service(options, parameters, directory, signals)
         profile = service.profile()
-        theme(profile["theme"])
         # Mở thiết lập lần đầu nếu chưa có tên; tạo lại dịch vụ với cấu hình vừa lưu.
         if not profile["name"]:
             dialog = SettingsDialog(profile, service.network(), parameters, first_run=True)

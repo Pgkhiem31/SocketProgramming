@@ -6,11 +6,10 @@ import socket
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Event, Lock, RLock, Thread
-from typing import Literal
 from uuid import UUID, uuid4
 from .udp_discovery import Peer, Registry
 from .app_errors import LanError
-from .wire_protocol import Bye, Header, Hello, Identity, IO_TIMEOUT, ProtocolError, read_frame, send_frame
+from .wire_protocol import Bye, Header, Hello, Identity, IO_TIMEOUT, ProtocolError, SessionMode, read_frame, send_frame
 from .sqlite_store import Record
 
 log = logging.getLogger(__name__)
@@ -24,7 +23,7 @@ def close_socket(sock : socket.socket ) -> None:
         # shutdown(SHUT_RDWR) có thể báo OSError vì socket này chỉ chờ accept
         #vậy pass để xuống bước tiếp theo để dọn socket lắng nghe và giải phóng tài nguyên
         pass
-    socket.close()
+    sock.close()
 
 class Workers:
     def __init__(self , limit: int = 100):
@@ -38,7 +37,7 @@ class Workers:
             if self.stop.is_set():
                 close_socket(sock)
                 raise LanError("interrupted")
-        self.sockets.add(sock)
+            self.sockets.add(sock)
     def release(self , sock: socket.socket) -> None:
         #vdu A bắm ngắt chat vs B ứng dụng gọi frame "Bye" rồi gọi release để xóa B khỏi sockets
         close_socket(sock) # dừng gửi nhận rồi giải phóng socket
@@ -144,7 +143,7 @@ class Sessions:
                 log.debug("TCP accept could not assign a worker: %s", exc)
                 self.workers.release(sock)
 
-    def _hello(self, mode: Literal["chat", "file"], session_id: UUID) -> Hello: # tạo lời chào từ thông tin máy bạn, kèm chế độ và mã kết nối
+    def _hello(self, mode: SessionMode, session_id: UUID) -> Hello: # tạo lời chào từ thông tin máy bạn, kèm chế độ và mã kết nối
         return Hello(**self.identity().model_dump(), mode=mode, session_id=session_id)
 
     def _verify(self, hello: Header, ip: str, expected: Peer | None = None) -> tuple[Hello, Record]: #kiểm tra lời chào nhận được
@@ -167,6 +166,8 @@ class Sessions:
             if hello.mode == "chat" and self.is_paused(peer["peer_id"]):
                 return
             send_frame(sock, self._hello(hello.mode, hello.session_id))
+            if hello.mode == "discovery":
+                return
             if hello.mode == "file":
                 self.receive_file(sock, peer)
                 return
@@ -178,17 +179,28 @@ class Sessions:
         finally:
             self.workers.release(sock)
 
-    def dial(self, peer: Peer, mode: Literal["chat", "file"]) -> tuple[socket.socket, Record, UUID]:
+    def dial(self, peer: Peer, mode: SessionMode) -> tuple[socket.socket, Record, UUID]:
+        return self._dial(peer.ip, peer.tcp_port, mode, peer)
+
+    def identify_peer(self, ip: str, port: int) -> Record:
+        # Khung HELLO trên UDP chỉ có tên, cổng và trạng thái. Đọc UUID và avatar qua TCP.
+        sock, identity, _ = self._dial(ip, port, "discovery")
+        self.workers.release(sock)
+        return identity
+
+    def _dial(
+        self, ip: str, port: int, mode: SessionMode, expected: Peer | None = None
+    ) -> tuple[socket.socket, Record, UUID]:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.workers.own(sock)
         session_id = uuid4()
         try:
             self._configure(sock)
             sock.bind((self.ip, 0))
-            sock.connect((peer.ip, peer.tcp_port))
+            sock.connect((ip, port))
             send_frame(sock, self._hello(mode, session_id))
-            reply, remote = self._verify(read_frame(sock)[0], peer.ip, peer)
-            if (reply.mode, reply.session_id) != (mode, session_id):
+            reply, remote = self._verify(read_frame(sock)[0], ip, expected)
+            if (reply.mode, reply.session_id, reply.tcp_port) != (mode, session_id, port):
                 raise ProtocolError("Handshake does not match this connection")
             return sock, remote, session_id
         except SocketErrors:

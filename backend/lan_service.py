@@ -105,7 +105,8 @@ class LanLink:
                             avatar=self.avatar, status=self.status)
 
     def presence(self) -> Presence:
-        return Presence(**self.identity().model_dump())
+        identity = self.identity()
+        return Presence(name=identity.name, tcp_port=identity.tcp_port, status=identity.status)
 
     def profile(self) -> Record:
         with self.lock:
@@ -172,6 +173,7 @@ class LanLink:
             )
             discovery = Discovery(
                 self.config, ip, broadcast, self.registry, self.presence, self._announcement_failed,
+                sessions.identify_peer, sessions.workers.launch, sessions.port,
             )
             # Gán phiên TCP trước khi phát bản tin UDP để quảng bá đúng cổng đã mở.
             with self.lock:

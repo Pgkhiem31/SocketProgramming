@@ -2,6 +2,8 @@
 
 Đồ án lập trình socket cho phép các máy trong cùng mạng LAN tìm thấy nhau qua UDP, nhắn tin và chuyển tệp qua TCP.
 
+UDP phát bản tin UTF-8 dạng `HELLO|tên|cổng TCP|trạng thái`, ví dụ `HELLO|Binh|5000|online`. Trong trường tên, `%25` đại diện cho dấu `%` và `%7C` đại diện cho dấu `|`. Khi gặp một địa chỉ mới, ứng dụng lấy UUID và màu đại diện qua một phiên TCP ngắn để liên kết đúng với lịch sử đã lưu. Khi chạy trên hai máy, dùng cùng phiên bản trên cả hai.
+
 ## Cài đặt và chạy trên Windows
 
 Dùng Windows và CPython 3.12 bản 64 bit. Cần Internet để tải thư viện trong lần cài đặt đầu tiên. [Tải Python cho Windows](https://www.python.org/downloads/windows/)
@@ -31,24 +33,24 @@ Cách này phù hợp để chấm hoặc trình bày khi chỉ có một máy. 
 **PowerShell 1**
 
 ~~~powershell
-& '.\.venv\Scripts\python.exe' '.\main.py' --name (Nhập tên) --interface 127.0.0.1 --tcp-port 5001 --udp-port 9991 --discovery-target 127.0.0.1:9992 --data-dir '.\.lanlink\demo-an' --downloads '.\downloads\an'
+& '.\.venv\Scripts\python.exe' '.\main.py' --name 'An' --interface 127.0.0.1 --tcp-port 5001 --udp-port 9991 --discovery-target 127.0.0.1:9992 --data-dir '.\.lanlink\demo-an' --downloads '.\downloads\an'
 ~~~
 
 **PowerShell 2**
 
 ~~~powershell
-& '.\.venv\Scripts\python.exe' '.\main.py' --name (Nhập tên) --interface 127.0.0.1 --tcp-port 5002 --udp-port 9992 --discovery-target 127.0.0.1:9991 --data-dir '.\.lanlink\demo-binh' --downloads '.\downloads\binh'
+& '.\.venv\Scripts\python.exe' '.\main.py' --name 'Binh' --interface 127.0.0.1 --tcp-port 5002 --udp-port 9992 --discovery-target 127.0.0.1:9991 --data-dir '.\.lanlink\demo-binh' --downloads '.\downloads\binh'
 ~~~
 
-1. Trong cửa sổ **An**, chờ **Binh** xuất hiện ở danh sách **Thiết bị trong LAN**, rồi chọn **Binh**.
+1. Trong cửa sổ **An**, chọn **Binh** khi tên xuất hiện trong cột **Thiết bị trong LAN** bên trái khung chat.
 2. Nhập một tin nhắn và nhấn Enter. Kiểm tra tin xuất hiện ở cửa sổ **Binh** và phía **An** hiển thị **Đã xác nhận**.
-3. Ở phía **An**, nhấn Ctrl+O và chọn một tệp nhỏ. Ở phía **Binh**, chọn cuộc trò chuyện với **An**, mở **Chi tiết** và kiểm tra lượt truyền hiển thị **Hoàn tất**. Nhấn **Mở tệp đã nhận** hoặc tìm tệp trong `downloads\binh`.
+3. Ở phía **An**, bấm **Gửi tệp** và chọn một tệp nhỏ. Ở phía **Binh**, chọn **An**, mở **Tệp và kết nối** và kiểm tra lượt truyền hiển thị **Hoàn tất**. Nhấn **Mở tệp đã nhận** hoặc tìm tệp trong `downloads\binh`.
 
 ## Chạy trên hai máy trong cùng mạng LAN
 
 1. Cài và mở ứng dụng trên cả hai máy bằng lệnh chạy thông thường ở trên. Đặt tên khác nhau để dễ nhận diện.
 2. Kết nối cả hai máy vào cùng mạng nội bộ có IPv4. Giữ cổng UDP khám phá giống nhau trên hai máy, mặc định là **9999**. Mỗi máy có thể giữ cổng TCP mặc định **5000**.
-3. Nếu Windows Firewall hỏi quyền truy cập mạng, cho phép Python trên **mạng riêng tư (Private)** mà hai máy đang dùng. Khi tên máy kia xuất hiện trong **Thiết bị trong LAN**, thực hiện lại các bước gửi tin và tệp ở phần demo.
+3. Nếu Windows Firewall hỏi quyền truy cập mạng, cho phép Python trên **mạng riêng tư (Private)** mà hai máy đang dùng. Khi tên máy kia xuất hiện trong cột **Thiết bị trong LAN**, thực hiện lại các bước gửi tin và tệp ở phần demo.
 
 ## Xử lý lỗi thường gặp
 

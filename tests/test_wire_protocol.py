@@ -15,18 +15,23 @@ class WireProtocolTests(unittest.TestCase):
         self.assertIsNotNone(datetime.fromisoformat(timestamp).tzinfo)
         self.assertEqual(len(timestamp.split(".")[1].split("+")[0]), 3)
 
-    def test_presence_roundtrip_and_invalid_versions(self):
-        presence = wire.Presence(
-            peer_id=uuid4(), name="Test", tcp_port=1234, status="online"
-        )
-        self.assertEqual(wire.decode_presence(wire.encode_presence(presence)), presence)
-        header = json.loads(wire.encode_presence(presence))
-        for version in (None, True, "1", 2):
-            with self.subTest(version=version), self.assertRaises(wire.ProtocolError):
-                wire.decode_presence(json.dumps({**header, "version": version}).encode())
-        del header["version"]
-        with self.assertRaises(wire.ProtocolError):
-            wire.decode_presence(json.dumps(header).encode())
+    def test_presence_roundtrip_and_exact_utf8_format(self):
+        for name, wire_name in (("Bình", "Bình"), ("An|%7C", "An%7C%257C")):
+            with self.subTest(name=name):
+                presence = wire.Presence(name=name, tcp_port=5000, status="online")
+                packet = f"HELLO|{wire_name}|5000|online".encode("utf-8")
+                self.assertEqual(wire.encode_presence(presence), packet)
+                self.assertEqual(wire.decode_presence(packet), presence)
+
+    def test_invalid_udp_presence(self):
+        for packet in (
+            b"", bytes(wire.MAX_DATAGRAM + 1), b"HELLO|An|5000", b"BYE|An|5000|online",
+            b"HELLO||5000|online", b"HELLO|An|0|online", b"HELLO|An|65536|online",
+            b"HELLO|An|+5000|online", b"HELLO|An|5000|offline",
+            b"HELLO|An|5000|online|extra", b"HELLO|\xff|5000|online",
+        ):
+            with self.subTest(packet=packet[:50]), self.assertRaises(wire.ProtocolError):
+                wire.decode_presence(packet)
 
     def test_message_body_limits_and_unicode(self):
         self.assertEqual(wire.message_body("Xin chào"), "Xin chào".encode())

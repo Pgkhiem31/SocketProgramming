@@ -61,7 +61,6 @@ class TransferPanel(QScrollArea):
         self.layout = QVBoxLayout(container)
         self.layout.setContentsMargins(16, 16, 16, 16)
         self.layout.setSpacing(10)
-        self.layout.addWidget(label("CHI TIẾT", "eyebrow"))
         self.avatar = label()
         self.layout.addWidget(self.avatar)
         self.peer = label("Chưa chọn thiết bị", "section", True)
@@ -71,7 +70,7 @@ class TransferPanel(QScrollArea):
         self.connect_button = QPushButton("Kết nối")
         self.connect_button.hide()
         self.layout.addWidget(self.connect_button)
-        self.layout.addWidget(label("Tệp và lượt truyền", "section"))
+        self.layout.addWidget(label("Tệp đã gửi và nhận", "section"))
         self.empty = label("Chưa có lượt truyền tệp.", "muted", True)
         self.layout.addWidget(self.empty)
         self.layout.addStretch(1)
@@ -91,7 +90,7 @@ class TransferPanel(QScrollArea):
             card = TransferCard(transfer)
             card.open_requested.connect(self.open_file)
             self.cards[key] = card
-            self.layout.insertWidget(7, card)
+            self.layout.insertWidget(self.layout.indexOf(self.empty) + 1, card)
         self.update_visibility()
 
     def update_visibility(self):

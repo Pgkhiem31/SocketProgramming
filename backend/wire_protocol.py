@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import json
-"Đọc phần json trong UDP và header TCP -> python"
+"Đọc phần json trong header TCP -> python"
 
 import socket
 import struct
@@ -44,16 +44,13 @@ def now() -> str:
 class ProtocolError(ValueError):
     pass
 
-class Identity(BaseModel):
+"Gửi gói UDP để báo là đang online hay away"
+class Presence(BaseModel):
     model_config = ConfigDict(extra="forbid" , strict = True , str_strip_whitespace = True)
 
-    version: Literal[1] = VERSION
-    "y/c giá trị = 1 , mặc định khi tạo model"
-    peer_id: UUID
     name: str = Field(min_length = 1 , max_length = 40)
     tcp_port: Port
     status: PresenceStatus
-    avatar: Avatar = "teal"
 
     @field_validator("name")
     @classmethod
@@ -62,39 +59,41 @@ class Identity(BaseModel):
             raise ValueError("Use a printable display name")
         return value
 
-"Gửi gói UDP để báo là đang online hay away"
-class Presence(Identity):
-    type: Literal["presence"] = "presence"
+class Identity(Presence):
+    version: Literal[1] = VERSION
+    "y/c giá trị = 1 , mặc định khi tạo model"
+    peer_id: UUID
+    avatar: Avatar = "teal"
 
 def encode_presence(presence : Presence) -> bytes:
-    return presence.model_dump_json().encode("utf-8")
+    # Mã hóa dấu phân cách và dấu phần trăm để giữ được tên đã lưu.
+    name = presence.name.replace("%", "%25").replace("|", "%7C")
+    return f"HELLO|{name}|{presence.tcp_port}|{presence.status}".encode("utf-8")
 
 def decode_presence(packet: bytes) -> Presence:
     if not 0 < len(packet) <= MAX_DATAGRAM:
         raise ProtocolError("Invalid presence size")
     try:
-        header = json.loads(packet.decode("utf-8"))
-        if (
-            not isinstance(header, dict)
-            or header.get("type") != "presence"
-            or type(header.get("version")) is not int
-            or header["version"] != VERSION
-        ):
-            raise ProtocolError("Incomplete presence")
-        return Presence.model_validate_json(packet)
-    except (ValueError, RecursionError) as exc:
+        kind, name, port, status = packet.decode("utf-8").split("|")
+        if kind != "HELLO" or not port.isascii() or not port.isdecimal() or len(port) > 5:
+            raise ProtocolError("Invalid presence fields")
+        name = name.replace("%7C", "|").replace("%25", "%")
+        return Presence(name=name, tcp_port=int(port), status=status)
+    except ValueError as exc:
         raise ProtocolError("Invalid presence") from exc
-    "dECODE HEADER -> JSON"
+    "Đọc bản tin UDP dạng HELLO|tên|cổng TCP|trạng thái"
 
 class Frame(BaseModel):
     model_config = ConfigDict(extra = "forbid" , strict = True)
     version: Literal[1] = VERSION
     body_length: Literal[0] = 0
 
+SessionMode = Literal["chat", "file", "discovery"]
+
 class Hello(Identity):
     type: Literal["hello"] = "hello"
     body_length: Literal[0] = 0
-    mode : Literal["chat" , "file"]
+    mode: SessionMode
     session_id : UUID
     "frame hello được gửi khi A gửi connect TCP "
 

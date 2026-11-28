@@ -2,15 +2,14 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTimer, Slot
+from PySide6.QtCore import QSize, Qt, QTimer, Slot
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLineEdit,
-    QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
+    QDialog, QFileDialog, QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSplitter, QVBoxLayout, QWidget,
 )
 
-from .appearance import CONNECTION, PRESENCE, avatar, error_text, icon, label, theme
+from .appearance import CONNECTION, PRESENCE, avatar, error_text, label
 from .chat_panel import ChatPanel
 from .settings_dialog import SettingsDialog
 from .signals import Actions
@@ -38,8 +37,8 @@ class MainWindow(QMainWindow):
         self.ready_to_close = False
 
         self.setWindowTitle("LANLink Desktop")
-        self.resize(1220, 760)
-        self.setMinimumSize(900, 570)
+        self.resize(860, 640)
+        self.setMinimumSize(580, 460)
         self.build()
         self.show_profile()
         self.update_lists()
@@ -60,22 +59,29 @@ class MainWindow(QMainWindow):
         header = QFrame()
         header.setObjectName("mainHeader")
         row = QHBoxLayout(header)
-        row.setContentsMargins(22, 10, 22, 10)
+        row.setContentsMargins(20, 10, 20, 10)
         row.addWidget(label("LANLink", "wordmark"))
-        row.addStretch(1)
-        self.network_label = label("Đang khởi động…", "networkPill")
+        self.profile_name = label("", "muted")
+        row.addWidget(self.profile_name, 1)
+        self.network_label = label("Đang khởi động…", "muted")
         row.addWidget(self.network_label)
+        settings = QPushButton("Cài đặt")
+        settings.clicked.connect(self.request_settings)
+        row.addWidget(settings)
         layout.addWidget(header)
 
         self.chat = ChatPanel()
         self.details = TransferPanel(self.service.config.downloads)
+        self.details.setObjectName("peerDetails")
+        self.details.setMinimumHeight(150)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
-        for panel, width in ((self.build_sidebar(), 220), (self.chat, 415), (self.details, 210)):
-            panel.setMinimumWidth(width)
-            self.splitter.addWidget(panel)
+        self.chat.setMinimumWidth(325)
+        self.splitter.addWidget(self.build_device_column())
+        self.splitter.addWidget(self.chat)
         self.splitter.setChildrenCollapsible(False)
         self.splitter.setStretchFactor(1, 1)
-        self.splitter.setSizes([250, 690, 280])
+        self.splitter.setSizes([240, 620])
+        self.details.hide()
         layout.addWidget(self.splitter, 1)
 
         self.notice_label = label("", "notice", True)
@@ -91,115 +97,78 @@ class MainWindow(QMainWindow):
         self.chat.bottom_reached.connect(self.mark_read)
         self.chat.details_requested.connect(self.toggle_details)
         self.chat.older_requested.connect(self.load_older)
+        self.device_list.itemClicked.connect(self.choose_device)
+        self.device_list.itemActivated.connect(self.choose_device)
         self.details.connect_button.clicked.connect(self.toggle_connection)
         self.details.notice.connect(self.notice)
-        QShortcut(QKeySequence("Ctrl+K"), self, activated=self.search.setFocus)
+        QShortcut(QKeySequence("Ctrl+K"), self, activated=self.device_list.setFocus)
         QShortcut(QKeySequence("Ctrl+O"), self, activated=self.send_file)
         QShortcut(QKeySequence("F1"), self, activated=self.show_help)
 
-    def build_sidebar(self):
-        sidebar = QFrame()
-        sidebar.setObjectName("sidebar")
-        layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(15, 16, 15, 13)
-        layout.setSpacing(8)
-        profile_row = QHBoxLayout()
-        self.profile_avatar = label()
-        profile_row.addWidget(self.profile_avatar)
-        profile_column = QVBoxLayout()
-        self.profile_name = label("", "section", True)
-        profile_column.addWidget(self.profile_name)
-        self.status = QComboBox()
-        self.status.setAccessibleName("Trạng thái của tôi")
-        for key in ("online", "away"):
-            self.status.addItem(PRESENCE[key], key)
-        self.status.currentIndexChanged.connect(self.change_status)
-        profile_column.addWidget(self.status)
-        profile_row.addLayout(profile_column, 1)
-        layout.addLayout(profile_row)
-
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("Tìm thiết bị…")
-        self.search.setAccessibleName("Tìm thiết bị hoặc cuộc trò chuyện")
-        self.search.textChanged.connect(self.update_lists)
-        layout.addWidget(self.search)
-        self.device_heading = label("THIẾT BỊ", "eyebrow")
-        layout.addWidget(self.device_heading)
-        self.devices = self.make_list("Thiết bị trong LAN")
-        self.devices_empty = label("Chưa tìm thấy thiết bị trong LAN.", "muted", True)
-        layout.addWidget(self.devices_empty)
-        layout.addWidget(self.devices, 1)
-        layout.addWidget(label("CUỘC TRÒ CHUYỆN", "eyebrow"))
-        self.recent = self.make_list("Cuộc trò chuyện gần đây")
-        self.recent_empty = label("Chưa có cuộc trò chuyện.", "muted", True)
-        layout.addWidget(self.recent_empty)
-        layout.addWidget(self.recent, 1)
-        toolbar = QHBoxLayout()
-        settings = QPushButton("Cài đặt")
-        settings.clicked.connect(self.request_settings)
-        help_button = QPushButton("Trợ giúp")
-        help_button.clicked.connect(self.show_help)
-        toolbar.addWidget(settings)
-        toolbar.addWidget(help_button)
-        layout.addLayout(toolbar)
-        return sidebar
-
-    def make_list(self, name):
-        widget = QListWidget()
-        widget.setAccessibleName(name)
-        widget.setIconSize(QSize(33, 33))
-        widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        widget.itemClicked.connect(self.choose_item)
-        widget.itemActivated.connect(self.choose_item)
-        return widget
-
-    def choose_item(self, item):
-        self.select(item.data(Qt.ItemDataRole.UserRole))
-
     def show_profile(self):
-        name = self.profile["name"]
-        self.profile_avatar.setPixmap(avatar(name, self.profile["avatar"], 38, self.profile["status"]))
-        self.profile_name.setText(name)
-        with QSignalBlocker(self.status):
-            self.status.setCurrentIndex(self.status.findData(self.profile["status"]))
-        theme(self.profile["theme"])
+        self.profile_name.setText(f'{self.profile["name"]} · {PRESENCE[self.profile["status"]]}')
 
-    def change_status(self):
-        self.actions.run(self.service.update, {"status": self.status.currentData()})
+    def build_device_column(self):
+        panel = QFrame()
+        panel.setMinimumWidth(220)
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        devices = QVBoxLayout()
+        devices.setContentsMargins(14, 14, 14, 8)
+        devices.setSpacing(8)
+        devices.addWidget(label("Thiết bị trong LAN", "section"))
+        self.devices_empty = label("Chưa thấy thiết bị nào.", "muted", True)
+        devices.addWidget(self.devices_empty)
+        self.device_list = QListWidget()
+        self.device_list.setObjectName("devices")
+        self.device_list.setAccessibleName("Thiết bị trong LAN và lịch sử ngoại tuyến")
+        self.device_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.device_list.setMinimumHeight(76)
+        devices.addWidget(self.device_list)
+        column.addLayout(devices, 1)
+        column.addWidget(self.details, 2)
+        return panel
 
-    def add_peer_row(self, widget, peer, subtitle):
-        peer_id = peer["peer_id"]
-        unread = self.conversations.get(peer_id, {}).get("unread", 0)
-        badge = f"  ·  {min(unread, 99)}{'+' if unread > 99 else ''}" if unread else ""
-        item = QListWidgetItem(icon(peer["name"], peer["avatar"], peer["status"]),
-                               f'{peer["name"]}{badge}\n{subtitle}')
-        item.setSizeHint(QSize(0, 50))
-        item.setToolTip(f'{peer["name"]} · {PRESENCE[peer["status"]]} · {unread} tin chưa đọc')
-        item.setData(Qt.ItemDataRole.UserRole, peer_id)
-        widget.addItem(item)
-        if peer_id == self.selected:
-            widget.setCurrentItem(item)
+    def choose_device(self, item):
+        if peer_id := item.data(Qt.ItemDataRole.UserRole):
+            self.select(peer_id)
 
     def update_lists(self):
-        query = self.search.text().strip().casefold()
-        self.devices.clear()
-        self.recent.clear()
-        live = sorted(self.peers.values(), key=lambda peer: (peer["status"] != "online", peer["name"].casefold()))
-        self.device_heading.setText(f"THIẾT BỊ TRONG LAN  ·  {len(live)}")
-        for peer in live:
-            if query in peer["name"].casefold() or query in peer["ip"]:
-                self.add_peer_row(self.devices, peer, f'{PRESENCE[peer["status"]]} · {peer["ip"]}')
-        for peer_id, conversation in self.conversations.items():
-            peer = self.get_peer(peer_id)
-            if query in peer["name"].casefold():
-                preview = " ".join((conversation["last_text"] or "Chưa có tin nhắn").split())
-                self.add_peer_row(self.recent, peer, preview if len(preview) <= 28 else f"{preview[:27]}…")
-        for widget, empty, original in (
-            (self.devices, self.devices_empty, "Chưa tìm thấy thiết bị trong LAN."),
-            (self.recent, self.recent_empty, "Chưa có cuộc trò chuyện."),
-        ):
-            empty.setText("Không có kết quả." if query else original)
-            empty.setVisible(widget.count() == 0)
+        live = sorted(self.peers, key=lambda key: (self.peers[key]["status"] != "online", self.peers[key]["name"].casefold()))
+        offline = [key for key in self.conversations if key not in self.peers]
+        self.devices_empty.setVisible(not live)
+        items = [self.device_row(key) for key in live]
+        if offline:
+            items.append(("Lịch sử ngoại tuyến", "", ""))
+            items.extend(self.device_row(key) for key in offline)
+        device_list = self.device_list
+        current_items = [device_list.item(i) for i in range(device_list.count())]
+        if items != [(item.text(), item.data(Qt.ItemDataRole.UserRole), item.toolTip()) for item in current_items]:
+            device_list.clear()
+            for caption, peer_id, tooltip in items:
+                item = QListWidgetItem(caption)
+                item.setData(Qt.ItemDataRole.UserRole, peer_id)
+                item.setToolTip(tooltip)
+                item.setSizeHint(QSize(0, 48 if peer_id else 30))
+                if not peer_id:
+                    item.setFlags(Qt.ItemFlag.NoItemFlags)
+                device_list.addItem(item)
+        index = next((i for i, (_, key, _) in enumerate(items) if key and key == self.selected), -1)
+        device_list.setCurrentRow(index)
+        if not self.selected:
+            self.chat.empty.setText(
+                "Chọn một thiết bị ở cột bên trái." if items
+                else "Mở LANLink trên máy còn lại."
+            )
+
+    def device_row(self, peer_id):
+        peer = self.get_peer(peer_id)
+        unread = self.conversations.get(peer_id, {}).get("unread", 0)
+        status = PRESENCE[peer["status"]]
+        if unread:
+            status += f" · {unread} chưa đọc"
+        return f'{peer["name"]}\n{status}', peer_id, f'{peer["name"]} · {peer["ip"]}:{peer["tcp_port"]}'
 
     def get_peer(self, peer_id):
         if peer_id in self.peers:
@@ -229,8 +198,10 @@ class MainWindow(QMainWindow):
         state = self.connections.get(self.selected, "disconnected")
         online = self.selected in self.peers
         text = f'{PRESENCE[peer["status"]]}  ·  {CONNECTION[state]}' if peer else "Chọn thiết bị để bắt đầu."
-        header = f'{text}  ·  {peer["ip"]}' if peer else text
-        self.chat.set_peer(peer, header)
+        self.chat.set_conversation(
+            peer["name"] if peer else "Tin nhắn",
+            CONNECTION[state] if online else PRESENCE["offline"] if peer else "",
+        )
         self.chat.set_available(online and state != "paused")
         if self.selected in self.pending_send:
             self.chat.send_button.setEnabled(False)
@@ -297,8 +268,12 @@ class MainWindow(QMainWindow):
             return
         peer_id = self.selected
         # Hộp thoại chọn một file; backend sẽ khởi chạy lượt truyền trong luồng nền.
-        path, _ = QFileDialog.getOpenFileName(self, "Chọn tệp để gửi")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Chọn tệp để gửi", options=QFileDialog.Option.DontUseNativeDialog
+        )
         if path:
+            self.chat.details_button.setChecked(True)
+            self.toggle_details()
             self.actions.run(self.service.send_file, peer_id, Path(path), peer_id=peer_id)
 
     def notice(self, message):
@@ -309,8 +284,8 @@ class MainWindow(QMainWindow):
     def show_help(self):
         QMessageBox.information(self, "Trợ giúp LANLink",
             "Chọn thiết bị để kết nối TCP. Enter gửi tin, Shift+Enter xuống dòng.\n"
-            "Ctrl+K tìm thiết bị, Ctrl+O đính kèm tệp, F1 hoặc /help mở trợ giúp.\n"
-            "Mở Chi tiết để ngắt kết nối hoặc xem các lượt truyền tệp.")
+            "Ctrl+K chuyển đến danh sách thiết bị, Ctrl+O đính kèm tệp, F1 hoặc /help mở trợ giúp.\n"
+            "Mở Tệp và kết nối để xem lượt truyền hoặc ngắt kết nối.")
 
     def request_settings(self):
         self.actions.run(self.service.network, finished="settings_network")
@@ -341,18 +316,17 @@ class MainWindow(QMainWindow):
         elif kind == "network_changed":
             self.network = data["network"]
             ip = self.network["ip"]
-            self.network_label.setText(
-                f'{ip}  ·  TCP {self.network["tcp_port"]}  /  UDP {self.network["udp_port"]}' if ip else "Mạng chưa sẵn sàng")
+            self.network_label.setText(ip or "Mạng chưa sẵn sàng")
+            self.network_label.setToolTip(
+                f'TCP {self.network["tcp_port"]} · UDP {self.network["udp_port"]}' if ip else ""
+            )
             if self.network["error"]:
                 self.notice(error_text(self.network["error"]))
         elif kind == "connection_changed":
             self.on_connection(data)
         elif kind == "profile_updated":
-            changed = data["profile"]["theme"] != self.profile["theme"]
             self.profile = data["profile"]
             self.show_profile()
-            if changed:
-                self.notice("Đã đổi chủ đề.")
         elif kind in ("message_received", "message_updated"):
             self.display_message(data["message"])
             if kind == "message_received" and self.profile["notifications"]:
@@ -420,14 +394,21 @@ class MainWindow(QMainWindow):
         previous = self.connections.get(peer_id)
         self.connections[peer_id] = state
         if peer_id == self.selected:
+            error = data["error"]
+            if error == "peer_offline":
+                self.select("")
+                self.notice(error_text(error))
+                return
+            if state == "disconnected" and previous == "connected":
+                self.select("")
+                self.notice("Thiết bị đã đóng phiên TCP. Chọn một thiết bị để tiếp tục.")
+                return
             self.update_selected()
             if state == "paused":
                 self.chat.details_button.setChecked(True)
-                self.details.show()
-            elif state == "disconnected" and previous == "connected":
-                self.notice("Thiết bị đã đóng phiên TCP. Bạn có thể chọn cuộc trò chuyện khác hoặc kết nối lại.")
-            elif data["error"]:
-                self.notice(error_text(data["error"]))
+                self.toggle_details()
+            elif error:
+                self.notice(error_text(error))
 
     def display_message(self, message):
         if message["peer_id"] == self.selected:

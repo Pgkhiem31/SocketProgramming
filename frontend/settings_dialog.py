@@ -46,6 +46,9 @@ class SettingsDialog(QDialog):
         profile_form.addRow("Tên hiển thị", self.name)
         profile_form.addRow("Màu ảnh đại diện", self.color)
         profile_form.addRow("Trạng thái", self.status)
+        self.notifications = QCheckBox("Thông báo thay đổi trong LAN")
+        self.notifications.setChecked(profile.get("notifications", True))
+        profile_form.addRow(self.notifications)
 
         network_form = form_page("Mạng")
         self.interface = QComboBox()
@@ -74,16 +77,6 @@ class SettingsDialog(QDialog):
         if not first_run:
             network_form.addRow(label("Thay đổi cổng và card mạng có hiệu lực ở lần khởi động sau.", "muted", True))
 
-        appearance = form_page("Giao diện")
-        self.theme = QComboBox()
-        self.theme.addItem("Tối", "dark")
-        self.theme.addItem("Sáng", "light")
-        self.theme.setCurrentIndex(max(0, self.theme.findData(profile.get("theme", "dark"))))
-        self.notifications = QCheckBox("Thông báo khi thiết bị vào, rời mạng hoặc đổi trạng thái")
-        self.notifications.setChecked(profile.get("notifications", True))
-        appearance.addRow("Chủ đề", self.theme)
-        appearance.addRow(self.notifications)
-
         files = form_page("Tệp")
         self.downloads = QLineEdit(parameters["downloads"])
         self.downloads.setAccessibleName("Thư mục tải xuống")
@@ -101,11 +94,6 @@ class SettingsDialog(QDialog):
         files.addRow("Giới hạn mỗi tệp", self.limit)
         files.addRow(label("Tệp nhận tự động được lưu sau khi xác minh. Thay đổi thư mục và giới hạn có hiệu lực ở lần khởi động sau.", "muted", True))
 
-        about = form_page("Giới thiệu")
-        about.addRow(label("LANLink Desktop 1.0", "section"))
-        about.addRow(label("Connect locally. Communicate instantly.", "muted"))
-        about.addRow(label("Đồ án lập trình socket. UDP broadcast tìm thiết bị. TCP gửi tin và truyền tệp trực tiếp.", "muted", True))
-
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Save).setText("Bắt đầu" if first_run else "Lưu thay đổi")
         buttons.button(QDialogButtonBox.StandardButton.Save).setProperty("primary", True)
@@ -115,7 +103,10 @@ class SettingsDialog(QDialog):
         outer.addWidget(buttons)
 
     def choose_folder(self):
-        folder = QFileDialog.getExistingDirectory(self, "Chọn thư mục lưu tệp", self.downloads.text())
+        folder = QFileDialog.getExistingDirectory(
+            self, "Chọn thư mục lưu tệp", self.downloads.text(),
+            QFileDialog.Option.ShowDirsOnly | QFileDialog.Option.DontUseNativeDialog,
+        )
         if folder:
             self.downloads.setText(folder)
 
@@ -138,7 +129,7 @@ class SettingsDialog(QDialog):
             return
         profile = {
             "name": name, "avatar": self.color.currentData(), "status": self.status.currentData(),
-            "interface": self.interface.currentData(), "theme": self.theme.currentData(),
+            "interface": self.interface.currentData(),
             "notifications": self.notifications.isChecked(),
         }
         parameters = {
