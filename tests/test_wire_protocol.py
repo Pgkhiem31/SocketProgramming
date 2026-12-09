@@ -16,12 +16,15 @@ class WireProtocolTests(unittest.TestCase):
         self.assertEqual(len(timestamp.split(".")[1].split("+")[0]), 3)
 
     def test_presence_roundtrip_and_exact_utf8_format(self):
-        for name, wire_name in (("Bình", "Bình"), ("An|%7C", "An%7C%257C")):
+        for name in ("Bình", "An%7C%25"):
             with self.subTest(name=name):
                 presence = wire.Presence(name=name, tcp_port=5000, status="online")
-                packet = f"HELLO|{wire_name}|5000|online".encode("utf-8")
+                packet = f"HELLO|{name}|5000|online".encode("utf-8")
                 self.assertEqual(wire.encode_presence(presence), packet)
                 self.assertEqual(wire.decode_presence(packet), presence)
+
+        with self.assertRaisesRegex(ValueError, "Display name cannot contain"):
+            wire.Presence(name="An|Binh", tcp_port=5000, status="online")
 
     def test_invalid_udp_presence(self):
         for packet in (
@@ -57,6 +60,22 @@ class WireProtocolTests(unittest.TestCase):
         with sender, receiver:
             sender.sendall(struct.pack("!I", len(raw)) + raw)
             return wire.read_frame(receiver)
+
+    def test_tcp_identity_frame_uses_wassup_for_each_mode(self):
+        for mode in ("chat", "file", "discovery"):
+            with self.subTest(mode=mode):
+                frame = wire.Hello(
+                    peer_id=uuid4(), name="An", tcp_port=5000, status="online",
+                    mode=mode, session_id=uuid4(),
+                )
+                sender = Mock()
+                wire.send_frame(sender, frame)
+                packet = sender.sendall.call_args.args[0]
+                raw_header = packet[4:]
+                header = json.loads(raw_header)
+                self.assertEqual(header["type"], "WASSUP")
+                self.assertEqual(header["avatar"], "rose")
+                self.assertEqual(self.read_raw_header(raw_header), (frame, b""))
 
     def test_invalid_tcp_headers(self):
         for header in (

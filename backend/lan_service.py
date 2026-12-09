@@ -15,7 +15,7 @@ from .chat_messages import Chat
 from .app_config import Config, choose_interface, interfaces
 from .udp_discovery import Discovery, Peer, Registry
 from .app_errors import LanError
-from .wire_protocol import Avatar, Identity, Presence, PresenceStatus
+from .wire_protocol import DEFAULT_AVATAR, Avatar, Identity, Presence, PresenceStatus
 from .tcp_sessions import Sessions
 from .sqlite_store import Record, Store
 from .file_transfers import Transfers, cleanup
@@ -51,6 +51,8 @@ def lock_directory(directory: Path) -> IO[bytes]:
 
 class LanLink:
     def __init__(self, config: Config, events: EventSink):
+        if config.name and "|" in config.name:
+            raise ValueError("Tên hiển thị không được chứa ký tự '|'.")
         self.config = config
         self.events = events
         self.lock = RLock()
@@ -75,7 +77,10 @@ class LanLink:
         saved = self.store.settings()
         self.peer_id = saved["peer_id"]
         self.name = config.name or saved.get("name", "")
-        self.avatar: Avatar = saved.get("avatar", "teal")
+        if "|" in self.name:
+            # Dùng lại luồng đặt tên khi hồ sơ cũ có dấu phân cách HELLO.
+            self.name = ""
+        self.avatar: Avatar = saved.get("avatar", DEFAULT_AVATAR)
         self.status: PresenceStatus = saved.get("status", "online")
         self.theme = saved.get("theme", "dark")
         self.notifications = saved.get("notifications", "yes") == "yes"
@@ -117,6 +122,8 @@ class LanLink:
             }
 
     def update(self, values: Record) -> Record:
+        if "|" in values.get("name", ""):
+            raise ValueError("Tên hiển thị không được chứa ký tự '|'.")
         with self.network_lock:
             with self.lock:
                 profile = {**self.profile(), **values}

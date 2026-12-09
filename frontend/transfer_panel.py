@@ -33,6 +33,8 @@ class TransferCard(QFrame):
         self.update_transfer(transfer)
 
     def update_transfer(self, transfer):
+        self.peer_id = transfer["peer_id"]
+        self.saved_name = transfer["saved_name"]
         # Dùng cùng quy tắc tính tiến độ của backend cho cả bản ghi cũ và sự kiện mới.
         count = percent(transfer["size"], transfer["transferred"], transfer["state"])
         self.progress.setValue(count)
@@ -41,7 +43,7 @@ class TransferCard(QFrame):
         if transfer["error"]:
             description += f"\n{error_text(transfer['error'])}"
         self.caption.setText(description)
-        self.open_button.setVisible(bool(transfer["saved_name"]))
+        self.open_button.setVisible(bool(self.saved_name))
 
 
 class TransferPanel(QScrollArea):
@@ -51,7 +53,6 @@ class TransferPanel(QScrollArea):
         super().__init__()
         self.downloads = downloads
         self.cards = {}
-        self.records = {}
         self.selected = ""
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -81,29 +82,29 @@ class TransferPanel(QScrollArea):
         self.update_visibility()
 
     def update_transfer(self, transfer):
-        key = transfer["transfer_id"]
-        self.records[key] = transfer
+        transfer_id = transfer["transfer_id"]
+        card = self.cards.get(transfer_id)
         # Giữ một thẻ cho mỗi lượt truyền, rồi cập nhật thẻ theo mã lượt.
-        if key in self.cards:
-            self.cards[key].update_transfer(transfer)
-        else:
+        if card is None:
             card = TransferCard(transfer)
             card.open_requested.connect(self.open_file)
-            self.cards[key] = card
+            self.cards[transfer_id] = card
             self.layout.insertWidget(self.layout.indexOf(self.empty) + 1, card)
+        else:
+            card.update_transfer(transfer)
         self.update_visibility()
 
     def update_visibility(self):
-        count = 0
-        for key, card in self.cards.items():
+        has_visible_cards = False
+        for card in self.cards.values():
             # Khi đã chọn thiết bị, chỉ hiện các lượt truyền liên quan đến thiết bị đó.
-            shown = not self.selected or self.records[key]["peer_id"] == self.selected
+            shown = not self.selected or card.peer_id == self.selected
             card.setVisible(shown)
-            count += int(shown)
-        self.empty.setVisible(count == 0)
+            has_visible_cards = has_visible_cards or shown
+        self.empty.setVisible(not has_visible_cards)
 
     def open_file(self, transfer_id):
-        name = self.records[transfer_id]["saved_name"]
+        name = self.cards[transfer_id].saved_name
         path = self.downloads / name
         # Chỉ mở file thường nằm trực tiếp trong thư mục tải xuống.
         if path.parent != self.downloads or path.is_symlink() or not path.is_file():

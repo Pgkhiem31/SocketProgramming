@@ -19,14 +19,11 @@ HISTORY_PAGE = 250
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, service, signals, parameters, save_parameters):
+    def __init__(self, service, signals):
         super().__init__()
         self.service = service
         self.actions = Actions(signals)
-        self.parameters = parameters
-        self.save_parameters = save_parameters
         self.profile = service.profile()
-        self.network = {"interfaces": [], "running": False}
         self.peers = {}
         self.conversations = {}
         self.connections = {}
@@ -56,19 +53,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(outer)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        header = QFrame()
-        header.setObjectName("mainHeader")
-        row = QHBoxLayout(header)
-        row.setContentsMargins(20, 10, 20, 10)
-        row.addWidget(label("LANLink", "wordmark"))
-        self.profile_name = label("", "muted")
-        row.addWidget(self.profile_name, 1)
-        self.network_label = label("Đang khởi động…", "muted")
-        row.addWidget(self.network_label)
-        settings = QPushButton("Cài đặt")
-        settings.clicked.connect(self.request_settings)
-        row.addWidget(settings)
-        layout.addWidget(header)
+        layout.addWidget(self.build_header())
 
         self.chat = ChatPanel()
         self.details = TransferPanel(self.service.config.downloads)
@@ -91,7 +76,24 @@ class MainWindow(QMainWindow):
         self.notice_timer = QTimer(self, interval=5500, singleShot=True)
         self.notice_timer.timeout.connect(self.notice_label.hide)
         self.setCentralWidget(outer)
+        self.connect_controls()
 
+    def build_header(self):
+        header = QFrame()
+        header.setObjectName("mainHeader")
+        row = QHBoxLayout(header)
+        row.setContentsMargins(20, 10, 20, 10)
+        row.addWidget(label("LANLink", "wordmark"))
+        self.profile_name = label("", "muted")
+        row.addWidget(self.profile_name, 1)
+        self.network_label = label("Đang khởi động…", "muted")
+        row.addWidget(self.network_label)
+        settings = QPushButton("Cài đặt")
+        settings.clicked.connect(self.open_settings)
+        row.addWidget(settings)
+        return header
+
+    def connect_controls(self):
         self.chat.send_requested.connect(self.send_message)
         self.chat.attachment_requested.connect(self.send_file)
         self.chat.bottom_reached.connect(self.mark_read)
@@ -197,23 +199,30 @@ class MainWindow(QMainWindow):
         peer = self.get_peer(self.selected)
         state = self.connections.get(self.selected, "disconnected")
         online = self.selected in self.peers
-        text = f'{PRESENCE[peer["status"]]}  ·  {CONNECTION[state]}' if peer else "Chọn thiết bị để bắt đầu."
-        self.chat.set_conversation(
-            peer["name"] if peer else "Tin nhắn",
-            CONNECTION[state] if online else PRESENCE["offline"] if peer else "",
-        )
-        self.chat.set_available(online and state != "paused")
+        connected = state == "connected"
+        file_available = online and state != "paused"
+        connection_status = CONNECTION[state]
+        if online or connected:
+            chat_status = connection_status
+        else:
+            chat_status = PRESENCE["offline"] if peer else ""
+        name = peer["name"] if peer else "Tin nhắn"
+        self.chat.set_conversation(name, chat_status)
+        self.chat.set_available(connected or file_available, file_available)
         if self.selected in self.pending_send:
             self.chat.send_button.setEnabled(False)
+
+        diagnostics = "Địa chỉ và trạng thái TCP sẽ hiện tại đây."
         if peer:
-            self.details.avatar.setPixmap(avatar(peer["name"], peer["avatar"], 42, peer["status"]))
+            presence = PRESENCE[peer["status"]]
+            diagnostics = f'{peer["ip"]}:{peer["tcp_port"]}\n{presence}  ·  {connection_status}'
+            self.details.avatar.setPixmap(avatar(name, peer["avatar"], 42, peer["status"]))
         self.details.avatar.setVisible(bool(peer))
-        self.details.peer.setText(peer["name"] if peer else "Chưa chọn thiết bị")
-        self.details.diagnostics.setText(
-            f'{peer["ip"]}:{peer["tcp_port"]}\n{text}' if peer else "Địa chỉ và trạng thái TCP sẽ hiện tại đây.")
-        self.details.connect_button.setVisible(online)
+        self.details.peer.setText(name if peer else "Chưa chọn thiết bị")
+        self.details.diagnostics.setText(diagnostics)
+        self.details.connect_button.setVisible(online or connected)
         self.details.connect_button.setEnabled(state != "connecting")
-        self.details.connect_button.setText("Ngắt kết nối" if state == "connected" else "Kết nối")
+        self.details.connect_button.setText("Ngắt kết nối" if connected else "Kết nối")
 
     def refresh_conversations(self):
         self.actions.run(self.service.store.conversations, finished="conversations_loaded")
@@ -243,8 +252,9 @@ class MainWindow(QMainWindow):
 
     def toggle_connection(self):
         peer_id = self.selected
-        if peer_id in self.peers:
-            action = self.service.leave if self.connections.get(peer_id) == "connected" else self.service.connect
+        connected = self.connections.get(peer_id) == "connected"
+        if connected or peer_id in self.peers:
+            action = self.service.leave if connected else self.service.connect
             self.actions.run(action, peer_id, peer_id=peer_id)
 
     def send_message(self):
@@ -287,20 +297,10 @@ class MainWindow(QMainWindow):
             "Ctrl+K chuyển đến danh sách thiết bị, Ctrl+O đính kèm tệp, F1 hoặc /help mở trợ giúp.\n"
             "Mở Tệp và kết nối để xem lượt truyền hoặc ngắt kết nối.")
 
-    def request_settings(self):
-        self.actions.run(self.service.network, finished="settings_network")
-
-    def open_settings(self, network):
-        dialog = SettingsDialog(self.profile, network, self.parameters, self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        profile, parameters = dialog.result_values
-        changed = parameters != self.parameters or profile["interface"] != self.profile["interface"]
-        self.save_parameters(parameters)
-        self.parameters = parameters
-        self.actions.run(self.service.update, profile)
-        if changed:
-            self.notice("Đã lưu cấu hình. Khởi động lại LANLink để áp dụng thay đổi mạng và tệp.")
+    def open_settings(self):
+        dialog = SettingsDialog(self.profile, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.actions.run(self.service.update, dialog.result_values)
 
     @Slot(str, object)
     # Nhận sự kiện trên luồng giao diện rồi cập nhật widget tương ứng.
@@ -314,14 +314,7 @@ class MainWindow(QMainWindow):
         if kind.startswith("peer_"):
             self.on_presence(kind, data["peer"])
         elif kind == "network_changed":
-            self.network = data["network"]
-            ip = self.network["ip"]
-            self.network_label.setText(ip or "Mạng chưa sẵn sàng")
-            self.network_label.setToolTip(
-                f'TCP {self.network["tcp_port"]} · UDP {self.network["udp_port"]}' if ip else ""
-            )
-            if self.network["error"]:
-                self.notice(error_text(self.network["error"]))
+            self.on_network_changed(data["network"])
         elif kind == "connection_changed":
             self.on_connection(data)
         elif kind == "profile_updated":
@@ -334,17 +327,8 @@ class MainWindow(QMainWindow):
                 peer = self.get_peer(peer_id)
                 if peer and peer_id != self.selected:
                     self.notice(f'Tin nhắn mới từ {peer["name"]}.')
-        # Bỏ qua lịch sử trả về muộn nếu người dùng đã chuyển sang cuộc trò chuyện khác.
-        elif kind == "history_loaded" and data["peer_id"] == self.selected:
-            messages = [item for item in data["result"][-HISTORY_PAGE:] if item["seq"] not in self.chat.bubbles]
-            self.chat.older.setEnabled(True)
-            self.chat.older.setVisible(len(data["result"]) > HISTORY_PAGE)
-            if data["before"] is None:
-                for message in messages:
-                    self.chat.show_message(message)
-                QTimer.singleShot(0, self.mark_read)
-            elif data["before"] in self.chat.bubbles:
-                self.chat.show_older(messages)
+        elif kind == "history_loaded":
+            self.on_history_loaded(data)
         elif kind == "message_accepted":
             self.on_message_accepted(data)
         elif kind == "conversations_loaded":
@@ -354,19 +338,12 @@ class MainWindow(QMainWindow):
         elif kind == "read_saved":
             self.summary_timer.start()
         elif kind == "transfer_updated":
-            self.details.update_transfer(data["transfer"])
-            if data["transfer"]["state"] == "failed":
-                self.notice(error_text(data["transfer"]["error"]))
-            elif data["transfer"]["state"] == "completed" and data["transfer"]["direction"] == "in":
-                self.notice(f'Đã nhận tệp {data["transfer"]["filename"]}.')
-            self.summary_timer.start()
+            self.on_transfer_updated(data["transfer"])
         # Giữ bản ghi đã được cập nhật trực tiếp nếu lịch sử tải về sau.
         elif kind == "transfers_loaded":
             for transfer in reversed(data["result"]):
-                if transfer["transfer_id"] not in self.details.records:
+                if transfer["transfer_id"] not in self.details.cards:
                     self.details.update_transfer(transfer)
-        elif kind == "settings_network":
-            self.open_settings(data["result"])
         elif kind in ("action_error", "network_error"):
             if "before" in data and data["peer_id"] == self.selected:
                 self.chat.older.setEnabled(True)
@@ -374,6 +351,38 @@ class MainWindow(QMainWindow):
                 self.pending_send.discard(data["peer_id"])
                 self.update_selected()
             self.notice(error_text(data["error"]))
+
+    def on_network_changed(self, network):
+        ip = network["ip"]
+        self.network_label.setText(ip or "Mạng chưa sẵn sàng")
+        self.network_label.setToolTip(f'TCP {network["tcp_port"]} · UDP {network["udp_port"]}' if ip else "")
+        if network["error"]:
+            self.notice(error_text(network["error"]))
+
+    def on_history_loaded(self, data):
+        # Bỏ qua lịch sử trả về muộn nếu người dùng đã chuyển sang cuộc trò chuyện khác.
+        if data["peer_id"] != self.selected:
+            return
+        results = data["result"]
+        before = data["before"]
+        messages = [message for message in results[-HISTORY_PAGE:] if message["seq"] not in self.chat.bubbles]
+        self.chat.older.setEnabled(True)
+        self.chat.older.setVisible(len(results) > HISTORY_PAGE)
+        if before is None:
+            for message in messages:
+                self.chat.show_message(message)
+            QTimer.singleShot(0, self.mark_read)
+        elif before in self.chat.bubbles:
+            self.chat.show_older(messages)
+
+    def on_transfer_updated(self, transfer):
+        self.details.update_transfer(transfer)
+        state = transfer["state"]
+        if state == "failed":
+            self.notice(error_text(transfer["error"]))
+        elif state == "completed" and transfer["direction"] == "in":
+            self.notice(f'Đã nhận tệp {transfer["filename"]}.')
+        self.summary_timer.start()
 
     def on_presence(self, kind, peer):
         peer_id = peer["peer_id"]
@@ -387,7 +396,10 @@ class MainWindow(QMainWindow):
         self.update_selected()
         self.summary_timer.start()
         if self.profile["notifications"] and kind != "peer_updated":
-            self.notice(f'{peer["name"]} · {PRESENCE[peer["status"]]}')
+            status = PRESENCE[peer["status"]]
+            if kind == "peer_offline" and self.connections.get(peer_id) == "connected":
+                status = "Mất tín hiệu UDP, phiên chat TCP vẫn mở"
+            self.notice(f'{peer["name"]} · {status}')
 
     def on_connection(self, data):
         peer_id, state = data["peer_id"], data["state"]

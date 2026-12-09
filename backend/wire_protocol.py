@@ -36,6 +36,7 @@ Port = Annotated[int , Field(ge = 1 , le = 65535)]
 PresenceStatus = Literal["online", "away"]
 Avatar = Literal["teal", "blue", "amber", "rose"]
 "Bốn màu cho ava"
+DEFAULT_AVATAR: Avatar = "rose"
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
@@ -57,18 +58,18 @@ class Presence(BaseModel):
     def visible_name(identity_class , value: str)->str:
         if not value.isprintable():
             raise ValueError("Use a printable display name")
+        if "|" in value:
+            raise ValueError("Display name cannot contain '|'")
         return value
 
 class Identity(Presence):
     version: Literal[1] = VERSION
     "y/c giá trị = 1 , mặc định khi tạo model"
     peer_id: UUID
-    avatar: Avatar = "teal"
+    avatar: Avatar = DEFAULT_AVATAR
 
 def encode_presence(presence : Presence) -> bytes:
-    # Mã hóa dấu phân cách và dấu phần trăm để giữ được tên đã lưu.
-    name = presence.name.replace("%", "%25").replace("|", "%7C")
-    return f"HELLO|{name}|{presence.tcp_port}|{presence.status}".encode("utf-8")
+    return f"HELLO|{presence.name}|{presence.tcp_port}|{presence.status}".encode("utf-8")
 
 def decode_presence(packet: bytes) -> Presence:
     if not 0 < len(packet) <= MAX_DATAGRAM:
@@ -77,7 +78,6 @@ def decode_presence(packet: bytes) -> Presence:
         kind, name, port, status = packet.decode("utf-8").split("|")
         if kind != "HELLO" or not port.isascii() or not port.isdecimal() or len(port) > 5:
             raise ProtocolError("Invalid presence fields")
-        name = name.replace("%7C", "|").replace("%25", "%")
         return Presence(name=name, tcp_port=int(port), status=status)
     except ValueError as exc:
         raise ProtocolError("Invalid presence") from exc
@@ -91,11 +91,11 @@ class Frame(BaseModel):
 SessionMode = Literal["chat", "file", "discovery"]
 
 class Hello(Identity):
-    type: Literal["hello"] = "hello"
+    type: Literal["WASSUP"] = "WASSUP"
     body_length: Literal[0] = 0
     mode: SessionMode
     session_id : UUID
-    "frame hello được gửi khi A gửi connect TCP "
+    "Frame WASSUP được trao đổi sau khi mở kết nối TCP."
 
 class ChatMessage(Frame):
     type: Literal["chat_message"] = "chat_message"

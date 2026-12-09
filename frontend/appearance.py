@@ -20,7 +20,7 @@ ERRORS = {
     "interface_unavailable": "Không tìm thấy card IPv4 đã chọn. Kiểm tra kết nối mạng hoặc chọn card khác.",
     "network_unavailable": "Kết nối mạng chưa sẵn sàng.",
     "network_failed": "Không thể khởi động các socket. Xem nhật ký chạy để biết lỗi cụ thể.",
-    "address_in_use": "Cổng đang được sử dụng hoặc bị chặn. Chọn cổng khác trong Cài đặt.",
+    "address_in_use": "Cổng đang được sử dụng hoặc bị chặn. Mở lại ứng dụng với --tcp-port hoặc --udp-port.",
     "discovery_failed": "Không gửi được UDP broadcast. Kiểm tra card mạng và tường lửa.",
     "peer_offline": "Thiết bị không còn trực tuyến. Hãy thử lại khi thiết bị xuất hiện.",
     "connection_failed": "Không kết nối được thiết bị. Kiểm tra kết nối mạng hoặc tường lửa.",
@@ -50,14 +50,14 @@ def apply_dark_theme() -> None:
     palette = app.palette()
     role = QPalette.ColorRole
     for item, color in (
-        (role.Window, "#111111"), (role.Base, "#1b1b1b"), (role.AlternateBase, "#202020"),
-        (role.Button, "#1b1b1b"), (role.ToolTipBase, "#202020"), (role.Highlight, "#494949"),
-        (role.WindowText, "#ededed"), (role.Text, "#ededed"), (role.ButtonText, "#ededed"),
-        (role.ToolTipText, "#ededed"), (role.HighlightedText, "#ffffff"), (role.PlaceholderText, "#a0a0a0"),
+        (role.Window, "#142830"), (role.Base, "#1a323c"), (role.AlternateBase, "#1e3a43"),
+        (role.Button, "#1a323c"), (role.ToolTipBase, "#1e3a43"), (role.Highlight, "#35665e"),
+        (role.WindowText, "#e8f2f1"), (role.Text, "#e8f2f1"), (role.ButtonText, "#e8f2f1"),
+        (role.ToolTipText, "#e8f2f1"), (role.HighlightedText, "#ffffff"), (role.PlaceholderText, "#9db5ba"),
     ):
         palette.setColor(item, QColor(color))
     for item in (role.WindowText, role.Text, role.ButtonText, role.PlaceholderText):
-        palette.setColor(QPalette.ColorGroup.Disabled, item, QColor("#828282"))
+        palette.setColor(QPalette.ColorGroup.Disabled, item, QColor("#7e9aa1"))
     app.setPalette(palette)
     stylesheet = THEMES / "dark.qss"
     app.setStyleSheet(stylesheet.read_text(encoding="utf-8"))
