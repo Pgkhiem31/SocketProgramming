@@ -3,9 +3,6 @@
 
 from __future__ import annotations
 
-import json
-"Đọc phần json trong header TCP -> python"
-
 import socket
 import struct
 import time
@@ -19,10 +16,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 "Kiểm tra"
 
-VERSION = 1
+VERSION = 2
 "giúp lọc những thiết bị dùng giao thức tương thích"
 Max_header = 8192
-"Chọn 8KiB cho headerJSON, thong tin mô tả của frame TCP"
+"Giới hạn 8 KiB cho header TCP dạng văn bản"
 Chunk_Size = 64*1024
 "Gửi file , chia file thành các khối 64 "
 Max_message = 16*1024
@@ -63,8 +60,7 @@ class Presence(BaseModel):
         return value
 
 class Identity(Presence):
-    version: Literal[1] = VERSION
-    "y/c giá trị = 1 , mặc định khi tạo model"
+    version: Literal[2] = VERSION
     peer_id: UUID
     avatar: Avatar = DEFAULT_AVATAR
 
@@ -85,7 +81,7 @@ def decode_presence(packet: bytes) -> Presence:
 
 class Frame(BaseModel):
     model_config = ConfigDict(extra = "forbid" , strict = True)
-    version: Literal[1] = VERSION
+    version: Literal[2] = VERSION
     body_length: Literal[0] = 0
 
 SessionMode = Literal["chat", "file", "discovery"]
@@ -150,6 +146,57 @@ Header = Hello | ChatMessage | ChatAck | Bye | FileStart | FileChunk | FileReady
 HEADERS = TypeAdapter(Annotated[Header , Field(discriminator="type")])
 "Pydantic nhìn vào type để chọn lớp"
 
+# Mọi header dùng type|version|body_length trước các trường riêng.
+HEADER_FIELDS = {
+    "WASSUP": ("mode", "session_id", "peer_id", "name", "tcp_port", "status", "avatar"),
+    "chat_message": ("message_id",),
+    "chat_ack": ("message_id",),
+    "bye": (),
+    "file_start": ("file_id", "filename", "size", "sha256"),
+    "file_chunk": ("file_id",),
+    "file_ready": ("file_id",),
+    "file_end": ("file_id",),
+    "file_ack": ("file_id",),
+    "file_error": ("file_id", "reason"),
+}
+INTEGER_FIELDS = {"version", "body_length", "tcp_port", "size"}
+UUID_FIELDS = {"session_id", "peer_id", "message_id", "file_id"}
+TEXT_FIELDS = {"name", "filename"}
+
+
+def encode_header(frame: Header) -> bytes:
+    fields = ("type", "version", "body_length", *HEADER_FIELDS[frame.type])
+    parts = []
+    for field in fields:
+        value = str(getattr(frame, field))
+        if field in TEXT_FIELDS:
+            value = value.replace("%", "%25").replace("|", "%7C")
+        parts.append(value)
+    return "|".join(parts).encode("utf-8")
+
+
+def decode_header(raw: bytes) -> Header:
+    try:
+        parts = raw.decode("utf-8").split("|")
+        fields = ("type", "version", "body_length", *HEADER_FIELDS[parts[0]])
+        if len(parts) != len(fields):
+            raise ValueError("Incorrect number of header fields")
+        values: dict[str, str | int | UUID] = {}
+        for field, value in zip(fields, parts):
+            if field in INTEGER_FIELDS:
+                if len(value) > 13 or not value.isascii() or not value.isdecimal():
+                    raise ValueError("Expected an unsigned decimal field")
+                values[field] = int(value)
+            elif field in UUID_FIELDS:
+                values[field] = UUID(value)
+            elif field in TEXT_FIELDS:
+                values[field] = value.replace("%7C", "|").replace("%25", "%")
+            else:
+                values[field] = value
+        return HEADERS.validate_python(values)
+    except (KeyError, ValueError) as exc:
+        raise ProtocolError("Invalid frame header") from exc
+
 
 def recv_exact(sock : socket.socket , length: int , * , idle : bool = False) -> bytes:
     "Đọc dữ liệu cần đọc trong frame theo số byte , idle dùng để tiếp tục chờ tin nhắn bên kia"
@@ -186,32 +233,18 @@ def recv_exact(sock : socket.socket , length: int , * , idle : bool = False) -> 
         sock.settimeout(original_timeout)
     return bytes(result)
 
-def read_frame(sock : socket.socket , * , idle: bool = False) -> tuple[Header , bytes]:
-     (length,) = struct.unpack("!I" , recv_exact(sock , 4 ,idle = idle))
-     "Đọc 4 byte đầu để biết heade json dài bnhiu"
-     if not 0 < length <= Max_header:
-         raise ProtocolError("Invalid header length")
-     raw = recv_exact(sock , length)
-     try:
-         header = json.loads(raw.decode("utf-8"))
-         if (
-             not isinstance(header, dict)
-             or type(header.get("version")) is not int
-             or header["version"] != VERSION
-             or type(header.get("body_length")) is not int
-         ):
-             raise ProtocolError("Incomplete header")
-         frame = HEADERS.validate_json(raw)
-         "tạo đối tường ChatMessage , frame.body_length == 5"
-     except (ValueError , RecursionError) as exc:
-         raise ProtocolError("Invalid frame header") from exc
-     body = recv_exact(sock , frame.body_length)
-     return frame , body
+def read_frame(sock: socket.socket, *, idle: bool = False) -> tuple[Header, bytes]:
+    (length,) = struct.unpack("!I", recv_exact(sock, 4, idle=idle))
+    if not 0 < length <= Max_header:
+        raise ProtocolError("Invalid header length")
+    frame = decode_header(recv_exact(sock, length))
+    body = recv_exact(sock, frame.body_length)
+    return frame, body
 
 def send_frame(sock: socket.socket , frame: Header, body : bytes = b"") -> None:
     if frame.body_length != len(body):
         raise ProtocolError("Payload length dont match header")
-    header = frame.model_dump_json().encode("utf8")
+    header = encode_header(frame)
     if len(header) > Max_header:
         raise ProtocolError("Header too large")
     sock.sendall(struct.pack("!I", len(header)) + header + body)

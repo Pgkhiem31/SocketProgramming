@@ -1,4 +1,3 @@
-import json
 import socket
 import struct
 import unittest
@@ -44,11 +43,19 @@ class WireProtocolTests(unittest.TestCase):
                 wire.message_body(text)
 
     def test_tcp_roundtrip(self):
-        body = wire.message_body("Xin chào")
+        body = wire.message_body("Xin|chào")
+        message_id, file_id = uuid4(), uuid4()
+        chunk = b"\x00|\xff"
         for frame, payload in (
             (wire.Bye(), b""),
-            (wire.ChatMessage(message_id=uuid4(), body_length=len(body)), body),
-            (wire.FileChunk(file_id=uuid4(), body_length=1024), b"x" * 1024),
+            (wire.ChatMessage(message_id=message_id, body_length=len(body)), body),
+            (wire.ChatAck(message_id=message_id), b""),
+            (wire.FileStart(file_id=file_id, filename="Tệp %7C.txt", size=len(chunk), sha256="a" * 64), b""),
+            (wire.FileReady(file_id=file_id), b""),
+            (wire.FileChunk(file_id=file_id, body_length=len(chunk)), chunk),
+            (wire.FileEnd(file_id=file_id), b""),
+            (wire.FileAck(file_id=file_id), b""),
+            (wire.FileError(file_id=file_id, reason="integrity"), b""),
         ):
             sender, receiver = socket.socketpair()
             with self.subTest(frame=frame.type), sender, receiver:
@@ -65,33 +72,49 @@ class WireProtocolTests(unittest.TestCase):
         for mode in ("chat", "file", "discovery"):
             with self.subTest(mode=mode):
                 frame = wire.Hello(
-                    peer_id=uuid4(), name="An", tcp_port=5000, status="online",
+                    peer_id=uuid4(), name="Bình %7C", tcp_port=5000, status="online",
                     mode=mode, session_id=uuid4(),
                 )
                 sender = Mock()
                 wire.send_frame(sender, frame)
                 packet = sender.sendall.call_args.args[0]
                 raw_header = packet[4:]
-                header = json.loads(raw_header)
-                self.assertEqual(header["type"], "WASSUP")
-                self.assertEqual(header["avatar"], "rose")
+                expected = (
+                    f"WASSUP|2|0|{mode}|{frame.session_id}|{frame.peer_id}|Bình %257C|5000|online|rose"
+                ).encode("utf-8")
+                self.assertEqual(packet, struct.pack("!I", len(expected)) + expected)
                 self.assertEqual(self.read_raw_header(raw_header), (frame, b""))
 
     def test_invalid_tcp_headers(self):
         for header in (
-            [], {},
-            {"type": "bye", "version": True, "body_length": 0},
-            {"type": "bye", "version": 1, "body_length": False},
-            {"type": "bye", "version": 1},
-            {"type": "unknown", "version": 1, "body_length": 0},
+            b"", b'{"type":"bye","version":1,"body_length":0}',
+            b"bye|1|0", b"bye|True|0", b"bye|2|False", b"bye|2|-1",
+            b"bye|2|1", b"bye|2", b"bye|2|0|extra", b"unknown|2|0",
+            b"chat_ack|2|0|invalid-uuid", b"chat_ack|2|0|\xff",
+            b"file_chunk|2|65537|" + str(uuid4()).encode(),
         ):
             with self.subTest(header=header), self.assertRaises(wire.ProtocolError):
-                self.read_raw_header(json.dumps(header).encode())
+                self.read_raw_header(header)
 
-    def test_maximum_header_size_is_accepted(self):
-        raw = wire.Bye().model_dump_json().encode()
-        raw += b" " * (wire.Max_header - len(raw))
-        self.assertEqual(self.read_raw_header(raw), (wire.Bye(), b""))
+    def test_header_size_limit_on_send_and_receive(self):
+        raw = b"bye|2|0"
+        with patch.object(wire, "Max_header", len(raw)):
+            self.assertEqual(self.read_raw_header(raw), (wire.Bye(), b""))
+            with self.assertRaisesRegex(wire.ProtocolError, "Invalid header length"):
+                self.read_raw_header(raw + b"x")
+        with patch.object(wire, "Max_header", len(raw) - 1):
+            with self.assertRaisesRegex(wire.ProtocolError, "Header too large"):
+                wire.send_frame(None, wire.Bye())
+
+    def test_consecutive_frames_preserve_body_boundary(self):
+        body = b"x|y"
+        frame = wire.ChatMessage(message_id=uuid4(), body_length=len(body))
+        sender, receiver = socket.socketpair()
+        with sender, receiver:
+            wire.send_frame(sender, frame, body)
+            wire.send_frame(sender, wire.Bye())
+            self.assertEqual(wire.read_frame(receiver), (frame, body))
+            self.assertEqual(wire.read_frame(receiver), (wire.Bye(), b""))
 
     def test_send_rejects_mismatched_payload(self):
         with self.assertRaises(wire.ProtocolError):

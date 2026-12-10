@@ -15,7 +15,7 @@ from .chat_messages import Chat
 from .app_config import Config, choose_interface, interfaces
 from .udp_discovery import Discovery, Peer, Registry
 from .app_errors import LanError
-from .wire_protocol import DEFAULT_AVATAR, Avatar, Identity, Presence, PresenceStatus
+from .wire_protocol import DEFAULT_AVATAR, VERSION, Avatar, Identity, Presence, PresenceStatus
 from .tcp_sessions import Sessions
 from .sqlite_store import Record, Store
 from .file_transfers import Transfers, cleanup
@@ -148,7 +148,7 @@ class LanLink:
                 "active_interface": self.active_interface, "restart_required": bool(
                     self.sessions and self.active_interface != self.interface),
                 "file_limit": self.config.file_limit, "downloads": str(self.config.downloads),
-                "protocol": 1, "version": "1.0.0",
+                "protocol": VERSION, "version": "1.0.0",
             }
 
     def _announcement_failed(self) -> None:

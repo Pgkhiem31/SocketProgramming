@@ -4,6 +4,8 @@
 
 UDP phát bản tin UTF-8 dạng `HELLO|tên|cổng TCP|trạng thái`, ví dụ `HELLO|Binh|5000|online`. Tên hiển thị không được chứa dấu `|` vì dấu này phân cách các trường. Khi gặp một địa chỉ mới, ứng dụng lấy UUID và màu đại diện qua một phiên TCP ngắn để liên kết đúng với lịch sử đã lưu. Sau khi kết nối TCP, hai đầu trao đổi khung định danh `WASSUP` với chế độ `chat`, `file` hoặc `discovery`. Khi chạy trên hai máy, dùng cùng phiên bản trên cả hai.
 
+Giao thức TCP phiên bản 2 dùng header UTF-8 dạng `type|version|body_length|...`. Ví dụ `chat_message|2|9|<message_id>` theo sau bởi 9 byte UTF-8 của tin `Xin chào`. Bốn byte đầu của khung chứa độ dài header. Phiên bản 2 yêu cầu cập nhật cả hai máy vì phiên bản 1 dùng header JSON.
+
 ## Cài đặt và chạy trên Windows
 
 Dùng Windows và CPython 3.12 bản 64 bit. Cần Internet để tải thư viện trong lần cài đặt đầu tiên. [Tải Python cho Windows](https://www.python.org/downloads/windows/)
