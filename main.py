@@ -1,66 +1,20 @@
 """Start one LANLink peer."""
 
-import argparse
 import logging
 import sys
-from ipaddress import IPv4Address
 from pathlib import Path
 
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from backend.app_config import Config
-from frontend.appearance import theme
+from backend.wire_protocol import DEFAULT_AVATAR
+from frontend.appearance import apply_dark_theme
 from frontend.main_window import MainWindow
 from frontend.settings_dialog import SettingsDialog
 from frontend.signals import NetworkSignals
 from backend.lan_service import LanLink
-
-ROOT = Path(__file__).resolve().parent
-MIB = 1024 * 1024
-
-
-def port(value):
-    number = int(value)
-    if not 1 <= number <= 65535:
-        raise argparse.ArgumentTypeError("Cổng phải nằm trong khoảng 1–65535.")
-    return number
-
-
-def target(value):
-    address, separator, number = value.partition(":")
-    if not separator:
-        raise argparse.ArgumentTypeError("Nhập đích discovery theo dạng IPv4:CỔNG.")
-    return str(IPv4Address(address)), port(number)
-
-
-def display_name(value):
-    name = value.strip()
-    if not name or len(name) > 40 or not name.isprintable():
-        raise argparse.ArgumentTypeError("Tên hiển thị phải có 1–40 ký tự hiển thị được.")
-    return name
-
-
-def limit(value):
-    number = int(value)
-    if not 1 <= number <= 4096:
-        raise argparse.ArgumentTypeError("Giới hạn tệp phải nằm trong khoảng 1–4096 MiB.")
-    return number
-
-
-def launch_options():
-    parser = argparse.ArgumentParser(description="LANLink Desktop · Chat và truyền tệp trong LAN")
-    parser.add_argument("--name", type=display_name, help="Tên hiển thị")
-    parser.add_argument("--tcp-port", type=port, help="Cổng TCP, mặc định 5000")
-    parser.add_argument("--udp-port", type=port, help="Cổng UDP, mặc định 9999")
-    parser.add_argument("--interface", type=IPv4Address, help="IPv4 của card mạng")
-    parser.add_argument("--broadcast", type=IPv4Address, help="Địa chỉ broadcast IPv4")
-    parser.add_argument("--data-dir", type=Path, help="Thư mục dữ liệu của phiên LANLink")
-    parser.add_argument("--downloads", type=Path, help="Thư mục nhận tệp")
-    parser.add_argument("--file-limit-mib", type=limit, help="Kích thước tối đa mỗi tệp, mặc định 512 MiB")
-    parser.add_argument("--discovery-target", type=target, action="append", default=[],
-                        help="Đích UDP IPv4:CỔNG để kiểm thử nhiều phiên")
-    return parser.parse_args()
+from launch_options import ROOT, MIB, launch_options
 
 
 # Tham số dòng lệnh được ưu tiên hơn thiết lập đã lưu và giá trị mặc định.
@@ -94,39 +48,35 @@ def main():
     for output in (sys.stdout, sys.stderr):
         if hasattr(output, "reconfigure"):
             output.reconfigure(encoding="utf-8", errors="backslashreplace")
-    options = launch_options()
+    options = launch_options("LANLink Desktop · Chat và truyền tệp trong LAN")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s · %(message)s")
     app = QApplication([])
     app.setApplicationName("LANLink Desktop")
     app.setStyle("Fusion")
+    apply_dark_theme()
     directory = (options.data_dir or ROOT / ".lanlink" / str(options.tcp_port or "default")).expanduser().absolute()
     settings = QSettings(str(directory / "desktop.ini"), QSettings.Format.IniFormat)
     signals = NetworkSignals()
     service = None
 
-    def save_parameters(parameters):
-        for key, value in parameters.items():
-            settings.setValue(key, value)
-        settings.sync()
-
     try:
         parameters = read_parameters(settings, options)
         service = make_service(options, parameters, directory, signals)
         profile = service.profile()
-        theme(profile["theme"])
-        # Mở thiết lập lần đầu nếu chưa có tên; tạo lại dịch vụ với cấu hình vừa lưu.
+        changes = {}
+        # Mở thiết lập lần đầu nếu chưa có tên.
         if not profile["name"]:
-            dialog = SettingsDialog(profile, service.network(), parameters, first_run=True)
+            dialog = SettingsDialog(profile, first_run=True)
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 service.close()
                 return 0
-            profile, parameters = dialog.result_values
-            save_parameters(parameters)
-            service.close()
-            service = None
-            service = make_service(options, parameters, directory, signals)
-            service.update(profile)
-        window = MainWindow(service, signals, parameters, save_parameters)
+            changes.update(dialog.result_values)
+        # Áp dụng màu hồng cho hồ sơ GUI cũ trước khi mở các socket.
+        if profile["avatar"] != DEFAULT_AVATAR:
+            changes["avatar"] = DEFAULT_AVATAR
+        if changes:
+            service.update(changes)
+        window = MainWindow(service, signals)
         window.show()
     except Exception as exc:
         logging.exception("Cannot start LANLink")

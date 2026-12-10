@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel
 
 THEMES = Path(__file__).with_name("styles")
@@ -20,7 +20,7 @@ ERRORS = {
     "interface_unavailable": "Không tìm thấy card IPv4 đã chọn. Kiểm tra kết nối mạng hoặc chọn card khác.",
     "network_unavailable": "Kết nối mạng chưa sẵn sàng.",
     "network_failed": "Không thể khởi động các socket. Xem nhật ký chạy để biết lỗi cụ thể.",
-    "address_in_use": "Cổng đang được sử dụng hoặc bị chặn. Chọn cổng khác trong Cài đặt.",
+    "address_in_use": "Cổng đang được sử dụng hoặc bị chặn. Mở lại ứng dụng với --tcp-port hoặc --udp-port.",
     "discovery_failed": "Không gửi được UDP broadcast. Kiểm tra card mạng và tường lửa.",
     "peer_offline": "Thiết bị không còn trực tuyến. Hãy thử lại khi thiết bị xuất hiện.",
     "connection_failed": "Không kết nối được thiết bị. Kiểm tra kết nối mạng hoặc tường lửa.",
@@ -43,10 +43,23 @@ ERRORS = {
 }
 
 
-def theme(name: str) -> None:
+def apply_dark_theme() -> None:
     app = QApplication.instance()
-    # Áp dụng QSS cho toàn bộ ứng dụng Qt khi người dùng đổi chủ đề.
-    stylesheet = THEMES / ("light.qss" if name == "light" else "dark.qss")
+    # Áp dụng QSS cho toàn bộ ứng dụng Qt khi khởi động.
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
+    palette = app.palette()
+    role = QPalette.ColorRole
+    for item, color in (
+        (role.Window, "#142830"), (role.Base, "#1a323c"), (role.AlternateBase, "#1e3a43"),
+        (role.Button, "#1a323c"), (role.ToolTipBase, "#1e3a43"), (role.Highlight, "#35665e"),
+        (role.WindowText, "#e8f2f1"), (role.Text, "#e8f2f1"), (role.ButtonText, "#e8f2f1"),
+        (role.ToolTipText, "#e8f2f1"), (role.HighlightedText, "#ffffff"), (role.PlaceholderText, "#9db5ba"),
+    ):
+        palette.setColor(item, QColor(color))
+    for item in (role.WindowText, role.Text, role.ButtonText, role.PlaceholderText):
+        palette.setColor(QPalette.ColorGroup.Disabled, item, QColor("#7e9aa1"))
+    app.setPalette(palette)
+    stylesheet = THEMES / "dark.qss"
     app.setStyleSheet(stylesheet.read_text(encoding="utf-8"))
 
 
@@ -83,10 +96,6 @@ def avatar(name: str, color: str = "teal", size: int = 32, presence: str = "") -
         painter.drawEllipse(size - 10, size - 10, 9, 9)
     painter.end()
     return pixmap
-
-
-def icon(name: str, color: str, presence: str) -> QIcon:
-    return QIcon(avatar(name, color, 32, presence))
 
 
 def error_text(code: str | None) -> str:

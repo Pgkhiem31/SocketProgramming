@@ -15,7 +15,7 @@ from .chat_messages import Chat
 from .app_config import Config, choose_interface, interfaces
 from .udp_discovery import Discovery, Peer, Registry
 from .app_errors import LanError
-from .wire_protocol import Avatar, Identity, Presence, PresenceStatus
+from .wire_protocol import DEFAULT_AVATAR, VERSION, Avatar, Identity, Presence, PresenceStatus
 from .tcp_sessions import Sessions
 from .sqlite_store import Record, Store
 from .file_transfers import Transfers, cleanup
@@ -51,6 +51,8 @@ def lock_directory(directory: Path) -> IO[bytes]:
 
 class LanLink:
     def __init__(self, config: Config, events: EventSink):
+        if config.name and "|" in config.name:
+            raise ValueError("Tên hiển thị không được chứa ký tự '|'.")
         self.config = config
         self.events = events
         self.lock = RLock()
@@ -75,7 +77,10 @@ class LanLink:
         saved = self.store.settings()
         self.peer_id = saved["peer_id"]
         self.name = config.name or saved.get("name", "")
-        self.avatar: Avatar = saved.get("avatar", "teal")
+        if "|" in self.name:
+            # Dùng lại luồng đặt tên khi hồ sơ cũ có dấu phân cách HELLO.
+            self.name = ""
+        self.avatar: Avatar = saved.get("avatar", DEFAULT_AVATAR)
         self.status: PresenceStatus = saved.get("status", "online")
         self.theme = saved.get("theme", "dark")
         self.notifications = saved.get("notifications", "yes") == "yes"
@@ -105,7 +110,8 @@ class LanLink:
                             avatar=self.avatar, status=self.status)
 
     def presence(self) -> Presence:
-        return Presence(**self.identity().model_dump())
+        identity = self.identity()
+        return Presence(name=identity.name, tcp_port=identity.tcp_port, status=identity.status)
 
     def profile(self) -> Record:
         with self.lock:
@@ -116,6 +122,8 @@ class LanLink:
             }
 
     def update(self, values: Record) -> Record:
+        if "|" in values.get("name", ""):
+            raise ValueError("Tên hiển thị không được chứa ký tự '|'.")
         with self.network_lock:
             with self.lock:
                 profile = {**self.profile(), **values}
@@ -140,7 +148,7 @@ class LanLink:
                 "active_interface": self.active_interface, "restart_required": bool(
                     self.sessions and self.active_interface != self.interface),
                 "file_limit": self.config.file_limit, "downloads": str(self.config.downloads),
-                "protocol": 1, "version": "1.0.0",
+                "protocol": VERSION, "version": "1.0.0",
             }
 
     def _announcement_failed(self) -> None:
@@ -172,6 +180,7 @@ class LanLink:
             )
             discovery = Discovery(
                 self.config, ip, broadcast, self.registry, self.presence, self._announcement_failed,
+                sessions.identify_peer, sessions.workers.launch, sessions.port,
             )
             # Gán phiên TCP trước khi phát bản tin UDP để quảng bá đúng cổng đã mở.
             with self.lock:

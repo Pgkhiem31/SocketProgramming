@@ -32,7 +32,6 @@ QListWidget::item:hover { background: #e3edf2; }
 QListWidget::item:selected { background: #d6eee9; color: #17283a; }
 QFrame#sentBubble { border: 1px solid #b3d5cc; border-radius: 11px; background: #d6eee9; }
 QFrame#receivedBubble, QFrame#transferCard { border: 1px solid #ccdae4; border-radius: 9px; background: #ffffff; }
-QWidget#messageRow { background: #eff4f8; }
 QProgressBar { background: #eff4f8; color: #17283a; border: 1px solid #ccdae4; border-radius: 4px; text-align: center; min-height: 17px; }
 /* Màu phần đã hoàn tất của thanh tiến độ truyền file. */
 QProgressBar::chunk { background: #75bfac; border-radius: 3px; }

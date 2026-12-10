@@ -1,45 +1,75 @@
 /* Màu nền và chữ mặc định của chủ đề tối. */
-QWidget { background: #131e2d; color: #edf3fa; font-family: "Segoe UI"; font-size: 13px; }
-QMainWindow, QWidget#history, QScrollArea#chatScroll { background: #0c1523; }
-QWidget#detailsPanel, QFrame#sidebar, QFrame#mainHeader, QFrame#chatHeader, QFrame#composerArea { background: #131e2d; }
-QFrame#mainHeader, QFrame#chatHeader { border-bottom: 1px solid #28394d; }
-QFrame#composerArea { border-top: 1px solid #28394d; }
-QLabel { background: transparent; }
-QLabel#wordmark { font-size: 24px; font-weight: 700; color: #63e1cb; }
-QLabel#section, QLabel#fileName { font-weight: 650; font-size: 14px; }
-QLabel#heading { font-size: 21px; font-weight: 700; }
-QLabel#muted { color: #a9bad0; font-size: 12px; }
-QLabel#eyebrow { font-size: 11px; font-weight: 700; color: #a9bad0; padding-top: 8px; }
-QLabel#networkPill { padding: 5px 10px; border: 1px solid #28394d; border-radius: 10px; color: #63e1cb; background: #0c1523; }
-QLabel#notice { padding: 3px 13px; color: #edf3fa; background: #193c41; border-top: 1px solid #63e1cb; }
-QSplitter::handle { background: #28394d; width: 3px; }
-QSplitter::handle:hover { background: #63e1cb; }
-QPushButton, QLineEdit, QTextEdit, QComboBox, QSpinBox {
-    background: #0c1523; border: 1px solid #28394d; border-radius: 7px; padding: 6px 9px;
-    selection-background-color: #63e1cb; selection-color: #082c28;
+QWidget {
+    background: #142830;
+    color: #e8f2f1;
+    font-family: "Segoe UI";
+    font-size: 14px;
 }
-QPushButton { font-weight: 600; min-height: 20px; }
-QPushButton:hover, QPushButton:checked { background: #23384a; border-color: #63e1cb; }
-/* Kiểu nút chính được chọn qua thuộc tính primary của widget. */
-QPushButton[primary="true"] { background: #63e1cb; color: #082c28; border-color: #63e1cb; }
-QPushButton[primary="true"]:hover { background: #93efdf; border-color: #93efdf; }
-QPushButton:disabled, QLineEdit:disabled, QTextEdit:disabled { color: #a9bad0; background: #131e2d; border-color: #28394d; }
-QPushButton:focus, QLineEdit:focus, QTextEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid #63e1cb; }
-QComboBox QAbstractItemView { background: #131e2d; selection-background-color: #193c41; selection-color: #edf3fa; }
-QListWidget { border: 0; outline: 0; background: #131e2d; }
-QListWidget::item { padding: 2px 6px; margin: 2px 0; border-radius: 7px; }
-QListWidget::item:hover { background: #23384a; }
-QListWidget::item:selected { background: #193c41; color: #edf3fa; }
-QFrame#sentBubble { border: 1px solid #315a5c; border-radius: 11px; background: #193c41; }
-QFrame#receivedBubble, QFrame#transferCard { border: 1px solid #28394d; border-radius: 9px; background: #192638; }
-QWidget#messageRow { background: #0c1523; }
-QProgressBar { background: #0c1523; color: #edf3fa; border: 1px solid #28394d; border-radius: 4px; text-align: center; min-height: 17px; }
-/* Màu phần đã hoàn tất của thanh tiến độ truyền file. */
-QProgressBar::chunk { background: #2e756b; border-radius: 3px; }
-QScrollBar:vertical { background: #0c1523; width: 10px; margin: 2px; }
-QScrollBar::handle:vertical { background: #28394d; min-height: 24px; border-radius: 3px; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-QTabWidget::pane { border: 1px solid #28394d; border-radius: 6px; }
-QTabBar::tab { padding: 8px 12px; color: #a9bad0; }
-QTabBar::tab:selected { color: #63e1cb; border-bottom: 2px solid #63e1cb; }
 
+QMainWindow, QWidget#history, QScrollArea#chatScroll {
+    background: #0e1d25;
+}
+
+QFrame#mainHeader, QFrame#chatHeader { border-bottom: 1px solid #29434c; }
+QFrame#composerArea { border-top: 1px solid #29434c; }
+QLabel { background: transparent; }
+QLabel#wordmark { font-size: 19px; font-weight: 700; }
+QLabel#section, QLabel#fileName { font-weight: 650; }
+QLabel#heading { font-size: 20px; font-weight: 700; }
+QLabel#muted { color: #abc0c3; font-size: 12px; }
+QLabel#eyebrow { color: #9db5ba; font-size: 12px; }
+QLabel#notice { padding: 7px 20px; background: #1e3a43; border-top: 1px solid #36585e; }
+QSplitter::handle { background: #2d4650; width: 2px; }
+QSplitter::handle:hover { background: #53737c; }
+
+QPushButton, QLineEdit, QTextEdit, QComboBox, QSpinBox {
+    background: #1a323c;
+    border: 1px solid #35535d;
+    border-radius: 6px;
+    padding: 6px 10px;
+    selection-background-color: #35665e;
+    selection-color: #f2f8f7;
+}
+QPushButton, QComboBox { min-height: 22px; }
+QPushButton:hover, QPushButton:checked, QComboBox:hover { background: #27404b; }
+QPushButton:focus, QLineEdit:focus, QTextEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: #72b6a7; }
+/* Kiểu nút chính được chọn qua thuộc tính primary của widget. */
+QPushButton[primary="true"] { background: #25534c; border-color: #4b877b; font-weight: 650; }
+QPushButton[primary="true"]:hover { background: #3b626b; }
+QPushButton:disabled, QLineEdit:disabled, QTextEdit:disabled {
+    background: #182b33;
+    border-color: #27404b;
+    color: #7e9aa1;
+}
+QComboBox QAbstractItemView {
+    background: #1b323b;
+    border: 1px solid #35535d;
+    selection-background-color: #25534c;
+    selection-color: #f2f8f7;
+}
+QListWidget#devices { border: 0; outline: 0; }
+QListWidget#devices::item { padding: 4px 8px; border-radius: 5px; }
+QListWidget#devices::item:hover { background: #1e3a43; }
+QListWidget#devices::item:selected { background: #274652; color: #ffffff; }
+QListWidget#devices::item:disabled { color: #9db5ba; }
+QListWidget#devices:focus { border: 1px solid #527681; border-radius: 5px; }
+QScrollArea#peerDetails { border-top: 1px solid #29434c; }
+QFrame#sentBubble { background: #23473f; border-radius: 9px; }
+QFrame#receivedBubble, QFrame#transferCard { background: #1b323e; border-radius: 9px; }
+QFrame#sentBubble QLabel, QFrame#receivedBubble QLabel, QFrame#transferCard QLabel { background: transparent; }
+
+QProgressBar {
+    background: #132731;
+    border: 1px solid #35535d;
+    border-radius: 4px;
+    text-align: center;
+    min-height: 17px;
+}
+/* Màu phần đã hoàn tất của thanh tiến độ truyền file. */
+QProgressBar::chunk { background: #327467; border-radius: 3px; }
+QScrollBar:vertical { background: #132731; width: 9px; margin: 2px; }
+QScrollBar::handle:vertical { background: #3b626b; min-height: 24px; border-radius: 3px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QTabWidget::pane { border: 1px solid #29454f; border-radius: 6px; }
+QTabBar::tab { padding: 8px 12px; color: #abc0c3; background: #142830; border-bottom: 2px solid transparent; }
+QTabBar::tab:selected { color: #e8f2f1; border-bottom: 2px solid #72b6a7; }

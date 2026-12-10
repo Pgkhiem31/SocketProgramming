@@ -8,7 +8,6 @@ from pathlib import Path
 import psutil
 from typing_extensions import TypedDict
 
-ROOT = Path(__file__).resolve().parents[2]
 FILE_LIMIT = 512*1024*1024
 
 class Interface(TypedDict):
@@ -65,11 +64,3 @@ class Config:
     targets: tuple[tuple[str, int], ...] = ()
     heartbeat: float = 3.0  #chu kì kiểm tra mỗi lần gửi tín hiếu
     expiry: float = 10.0    # Nếu quá 10 giây ko thấy thì báo off
-    frontend: Path = ROOT / "frontend" / "dist"
-    @property
-    def origins(self) -> set[str]:
-        return {
-            f"http://{host}:{port}"
-            for host in ("127.0.0.1", "localhost")
-            for port in (self.web_port, 5173)
-        }
